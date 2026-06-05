@@ -1,0 +1,191 @@
+// Prisma Schema for Auto Repair Workshop Management System
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+// MSSQL enum'ları desteklemediği için String kullanıyoruz
+// TypeScript enum'ları types/enums.ts dosyasında tanımlı
+
+// Users table - Base authentication
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  role         String   // "MECHANIC" | "CUSTOMER"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  customer Customer?
+  mechanic Mechanic?
+
+  @@index([email])
+  @@index([role])
+}
+
+// Customers table
+model Customer {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  firstName String
+  lastName  String
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicles Vehicle[]
+
+  @@index([userId])
+}
+
+// Mechanics table
+model Mechanic {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  firstName String
+  lastName  String
+  specialty String?  // Örn: Motor, Elektrik, Boya
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  serviceRecords ServiceRecord[]
+
+  @@index([userId])
+}
+
+// Brands table
+model Brand {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  // Relations
+  vehicles Vehicle[]
+
+  @@index([name])
+}
+
+// Vehicles table
+model Vehicle {
+  id        String   @id @default(uuid())
+  customerId String
+  plateNo   String   @unique
+  brandId   String?
+  model     String?
+  year      Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  customer      Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  brand         Brand?           @relation(fields: [brandId], references: [id])
+  serviceRecords ServiceRecord[]
+
+  @@index([customerId])
+  @@index([brandId])
+  @@index([plateNo])
+}
+
+// ServiceTypes table
+model ServiceType {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  serviceRecords ServiceRecord[]
+
+  @@index([name])
+}
+
+// ServiceRecords table
+model ServiceRecord {
+  id             String        @id @default(uuid())
+  vehicleId      String
+  mechanicId     String
+  serviceTypeId  String
+  description    String?
+  startAt        DateTime
+  endAt          DateTime?
+  durationMinutes Int?
+  status         String       @default("PENDING") // "PENDING" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED"
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // Relations
+  vehicle        Vehicle              @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  mechanic       Mechanic             @relation(fields: [mechanicId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  serviceType    ServiceType          @relation(fields: [serviceTypeId], references: [id])
+  parts          ServiceRecordPart[]
+  payments       Payment[]
+
+  @@index([vehicleId])
+  @@index([mechanicId])
+  @@index([serviceTypeId])
+  @@index([startAt])
+  @@index([status])
+}
+
+// Parts table
+model Part {
+  id              String   @id @default(uuid())
+  name            String
+  defaultUnitPrice Float
+  stock           Int?     // Opsiyonel stok takibi
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  serviceRecordParts ServiceRecordPart[]
+
+  @@index([name])
+}
+
+// ServiceRecordParts table (N-N relationship)
+model ServiceRecordPart {
+  id              String   @id @default(uuid())
+  serviceRecordId String
+  partId          String
+  quantity        Int
+  unitPriceAtTime Float    // İşlem anındaki fiyat
+  lineTotal       Float    // quantity * unitPriceAtTime
+  createdAt       DateTime @default(now())
+
+  // Relations
+  serviceRecord   ServiceRecord @relation(fields: [serviceRecordId], references: [id], onDelete: Cascade)
+  part            Part          @relation(fields: [partId], references: [id])
+
+  @@index([serviceRecordId])
+  @@index([partId])
+}
+
+// Payments table
+model Payment {
+  id             String        @id @default(uuid())
+  serviceRecordId String
+  amount         Float
+  paidAt         DateTime      @default(now())
+  method         String       // "CASH" | "CREDIT_CARD" | "BANK_TRANSFER"
+  note           String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // Relations
+  serviceRecord  ServiceRecord @relation(fields: [serviceRecordId], references: [id], onDelete: Cascade)
+
+  @@index([serviceRecordId])
+  @@index([paidAt])
+}
+
+
